@@ -344,8 +344,8 @@ allow_opencode_port() {
 }
 
 # Main setup
-# ~/.agents is this repo, so Omarchy's agent setup does not replace it.
-create_symlink "$HOME/.agents" "$DOTFILES_PATH/.agents"
+# ~/.agents is this repo's config/agents, so Omarchy's agent setup does not replace it.
+create_symlink "$HOME/.agents" "$DOTFILES_PATH/config/agents"
 if [ "$os" = "omarchy" ] && command -v omarchy-agent-skills-link >/dev/null 2>&1; then
     omarchy-agent-skills-link
 fi
