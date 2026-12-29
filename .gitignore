@@ -1,2 +1,5 @@
 lazy-lock.json
 config/opencode/service.json
+
+# Omarchy skills are symlinked.
+.agents/skills/omarchy*
