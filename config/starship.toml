@@ -2,24 +2,24 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
 format = """
+[](fg:purple)\
+$os\
+$username\
+$hostname\
+[](fg:purple bg:cyan)\
 $directory\
+[](fg:cyan bg:pink)\
 $git_branch\
-$git_commit\
+[](fg:pink bg:none)\
 $git_status
 
 $character\
-"""
-
-right_format = """
-$cmd_duration\
-$time
 """
 
 palette = 'dracula'
 
 # Inserts a blank line between shell prompts
 add_newline = true
-continuation_prompt = "[▸▹ ](dimmed white)"
 
 [palettes.dracula]
 pink = "#ff79c6"
@@ -33,36 +33,47 @@ comment = "#6272a4"
 base = "#1e1e2e"
 mantle = "#181825"
 crust = "#11111b"
-background = "#282a36"
-foreground = "#f8f8f2"
 
 [character]
-success_symbol = "[❯](comment)"
-error_symbol = "[❯](comment)"
-vimcmd_symbol = "[❯](yellow)"
+success_symbol = "[❯](green)"
+error_symbol = "[❯](red)"
+vimcmd_symbol = "[❯](green)"
+
+[os]
+disabled = false
+style = "fg:crust bg:purple"
+
+[os.symbols]
+Arch = "󰣇 "
+Debian = "󰣚 "
+Linux = "󰌽 "
+Macos = "󰀵 "
+
+[username]
+style_user = "fg:crust bg:purple"
+style_root = "fg:crust bg:purple"
+format = "[$user ]($style)"
+
+[hostname]
+style = "fg:crust bg:purple"
+format = "[@ $hostname ]($style)"
 
 [directory]
-style = "bg:cyan fg:background"
+style = "fg:crust bg:cyan"
 truncation_symbol = "…/"
-format = "[](cyan)[ $path ]($style)[](fg:cyan bg:background)"
+format = "[ $path ]($style)"
 
 [git_branch]
 symbol = " "
-style = "fg:background bg:pink"
-format = "([](fg:background bg:pink)[ $symbol$branch ]($style)[](fg:pink bg:background) )"
-
-[git_commit]
-tag_symbol = '  '
-style = "fg:background bg:pink"
-format = "(\b\b[\\($hash\\)( $tag) ]($style)[](fg:pink bg:background) )"
-tag_disabled = false
+style = "fg:crust bg:pink"
+format = "([ $symbol$branch ]($style))"
 
 [git_status]
-style = "fg:comment bg:background"
-format = "([$stashed$ahead_behind]($style))([$conflicted$renamed$modified$untracked$deleted$staged](fg:comment) )"
-stashed = " ${count} "
-ahead = "⇡${count} "
-behind = "⇣${count} "
+style = "fg:comment"
+format = "( [$stashed$ahead_behind]($style))( [$conflicted$renamed$modified$untracked$deleted$staged]($style))"
+stashed = " ${count}"
+ahead = "⇡${count}"
+behind = "⇣${count}"
 conflicted = "[󰞇 ](fg:red)"
 renamed = "[ ](fg:yellow)"
 modified = "[ ](fg:yellow)"
@@ -70,6 +81,7 @@ untracked = "[ ](fg:yellow)"
 deleted = "[ ](fg:red)"
 staged = "[ ](fg:green)"
 
+# Disabled modules
 [nodejs]
 disabled = true
 
@@ -81,12 +93,6 @@ disabled = true
 
 [terraform]
 disabled = true
-
-[time]
-disabled = false
-time_format = "%_I:%M %p"
-style = "comment"
-format = '[$time]($style)'
 
 [vagrant]
 disabled = true

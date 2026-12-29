@@ -1,18 +1,27 @@
-theme = Dracula
+# Theme colors from `omarchy theme set`. ? skips the file if it is missing.
+config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"
 
+# Font
 font-family = "FiraCode Nerd Font"
-font-size = 14
-
+font-size = 12
 adjust-cell-height = 25%
+
+# Window
+window-theme = ghostty
 window-padding-x = 14
 window-padding-y = 14
-window-height = 40
-window-width = 175
+window-padding-color = "extend"
+confirm-close-surface = false
+resize-overlay = never
+gtk-toolbar-style = flat
 
-# Fix "missing or unsuitable terminal: xterm-ghostty" issue
-# - https://ghostty.org/docs/help/terminfo#sudo
-# - https://ghostty.org/docs/help/terminfo#ssh
-shell-integration-features = ssh-terminfo,ssh-env,sudo
+# Cursor styling
+cursor-style = "block"
+cursor-style-blink = false
+
+# Cursor styling + SSH session terminfo
+# (all shell integration options must be passed together)
+shell-integration-features = no-cursor,ssh-terminfo,ssh-env,sudo
 
 # Ignore common Alt+ combos that could leak ESC sequences
 keybind = alt+left=ignore
@@ -20,3 +29,9 @@ keybind = alt+right=ignore
 keybind = alt+backspace=ignore
 
 macos-option-as-alt = true
+
+# Slower scrolling
+mouse-scroll-multiplier = 0.95
+
+# Fix general slowness on hyprland (https://github.com/ghostty-org/ghostty/discussions/3224)
+async-backend = epoll

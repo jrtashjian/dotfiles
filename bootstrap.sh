@@ -19,18 +19,60 @@ if ! ([ "$PWD" = "$DOTFILES_PATH" ] && git rev-parse --git-dir >/dev/null 2>&1);
     fi
 fi
 
-# Function to create symlink idempotently
+# Detect OS. Omarchy identifies itself as ID=omarchy in /etc/os-release
+# (ID_LIKE=arch) and changes how everything below is installed, so it is
+# detected before plain Arch.
+detect_os() {
+    case "$(uname -s)" in
+        Darwin)
+            echo "macos"
+            ;;
+        Linux)
+            if [ ! -r /etc/os-release ]; then
+                echo "Error: /etc/os-release not found. Unsupported Linux distribution." >&2
+                exit 1
+            fi
+
+            # shellcheck disable=SC1091
+            . /etc/os-release
+
+            case "${ID:-}" in
+                omarchy)
+                    echo "omarchy"
+                    ;;
+                arch)
+                    echo "arch"
+                    ;;
+                debian|ubuntu)
+                    echo "debian"
+                    ;;
+                *)
+                    echo "Error: Unsupported Linux distribution '${ID:-unknown}'." >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
+        *)
+            echo "Error: Unsupported operating system '$(uname -s)'." >&2
+            exit 1
+            ;;
+    esac
+}
+
+os=$(detect_os)
+
+# Replace the target with a symlink. An existing file or directory is deleted.
 create_symlink() {
     local target="$1"
     local source="$2"
     if [ -L "$target" ] && [ "$(readlink "$target")" = "$source" ]; then
         echo "Symlink $target already exists and is correct."
-    else
-        mkdir -p "$(dirname "$target")"
-        rm -rf "$target"
-        ln -snf "$source" "$target"
-        echo "Created symlink $target -> $source"
+        return
     fi
+    mkdir -p "$(dirname "$target")"
+    rm -rf "$target"
+    ln -snf "$source" "$target"
+    echo "Created symlink $target -> $source"
 }
 
 # Helper function to parse source:target pair and return requested part
@@ -51,79 +93,102 @@ if [ ! -d "$DOTFILES_PATH/config" ]; then
     exit 1
 fi
 
-# Dynamically create symlinks for each subdirectory in config/
-for dir in "$DOTFILES_PATH/config"/*/; do
-    if [ -d "$dir" ]; then
-        folder_name=$(basename "$dir")
-        source="$DOTFILES_PATH/config/$folder_name"
-        target="$HOME/.config/$folder_name"
-        create_symlink "$target" "$source"
+# Symlink whole config directories into ~/.config
+link_config_dirs() {
+    local folder_name
+    for folder_name in ghostty git nvim opencode; do
+        create_symlink "$HOME/.config/$folder_name" "$DOTFILES_PATH/config/$folder_name"
+    done
+}
+
+# Fill ~/.gitconfig.local. On Omarchy, copy from ~/.config/git/config first.
+# Ask for any missing name, email, or signing key.
+ensure_git_identity() {
+    local file="$HOME/.gitconfig.local"
+    local old_config="$HOME/.config/git/config"
+    local name="" email="" signingkey=""
+
+    if [ -f "$file" ]; then
+        name=$(git config --file "$file" --get user.name || true)
+        email=$(git config --file "$file" --get user.email || true)
+        signingkey=$(git config --file "$file" --get user.signingkey || true)
+    elif [ "$os" = "omarchy" ] && [ -f "$old_config" ] && [ ! -L "$HOME/.config/git" ]; then
+        name=$(git config --file "$old_config" --get user.name || true)
+        email=$(git config --file "$old_config" --get user.email || true)
+        signingkey=$(git config --file "$old_config" --get user.signingkey || true)
+        if [ -n "$name$email$signingkey" ]; then
+            echo "Migrated git identity from ~/.config/git/config"
+        fi
     fi
-done
 
-# Define files to copy if they don't exist (source:target)
-files_to_copy=(
-    "$DOTFILES_PATH/config/git/.gitconfig.local.example:$HOME/.gitconfig.local"
-)
+    [ "$name" = "AUTHORNAME" ] && name=""
+    [ "$email" = "AUTHOREMAIL" ] && email=""
+    [ "$signingkey" = "SIGNINGKEY" ] && signingkey=""
 
-# Define files to symlink (source:target)
-files_to_symlink=(
-    "$DOTFILES_PATH/config/zsh/.zshrc:$HOME/.zshrc"
-    "$DOTFILES_PATH/config/zsh/.aliases:$HOME/.aliases"
-    "$DOTFILES_PATH/config/starship.toml:$HOME/.config/starship.toml"
-    "$DOTFILES_PATH/config/git/ssh-sign:$HOME/.local/bin/git-ssh-sign"
-)
-
-# Copy each file if target doesn't exist
-for pair in "${files_to_copy[@]}"; do
-    source=$(parse_pair "$pair" "source")
-    target=$(parse_pair "$pair" "target")
-    if [ ! -f "$target" ]; then
-        cp "$source" "$target"
-        echo "Copied $(basename "$source") to $target"
-    fi
-done
-
-# Symlink each file
-for pair in "${files_to_symlink[@]}"; do
-    source=$(parse_pair "$pair" "source")
-    target=$(parse_pair "$pair" "target")
-    create_symlink "$target" "$source"
-done
-
-# Detect OS
-detect_os() {
-    case "$(uname -s)" in
-        Darwin)
-            echo "macos"
-            ;;
-        Linux)
-            if [ ! -r /etc/os-release ]; then
-                echo "Error: /etc/os-release not found. Unsupported Linux distribution." >&2
-                exit 1
+    if [ -z "$name" ] || [ -z "$email" ] || [ -z "$signingkey" ]; then
+        if [ -t 0 ]; then
+            echo "Missing git name, email, or signing key. The key is the public key from 1Password."
+            if [ -z "$name" ]; then
+                read -r -p "Name: " name || true
             fi
+            if [ -z "$email" ]; then
+                read -r -p "Email: " email || true
+            fi
+            if [ -z "$signingkey" ]; then
+                read -r -p "SSH signing public key: " signingkey || true
+            fi
+        fi
+    fi
 
-            # shellcheck disable=SC1091
-            . /etc/os-release
+    [ -n "$name" ] && git config --file "$file" user.name "$name"
+    [ -n "$email" ] && git config --file "$file" user.email "$email"
+    [ -n "$signingkey" ] && git config --file "$file" user.signingkey "$signingkey"
 
-            case "${ID:-}" in
-                arch)
-                    echo "arch"
-                    ;;
-                debian|ubuntu)
-                    echo "debian"
-                    ;;
-                *)
-                    echo "Error: Unsupported Linux distribution '${ID:-unknown}'." >&2
-                    exit 1
-                    ;;
-            esac
-            ;;
-        *)
-            echo "Error: Unsupported operating system '$(uname -s)'." >&2
-            exit 1
-            ;;
-    esac
+    if [ -z "$name" ] || [ -z "$email" ] || [ -z "$signingkey" ]; then
+        echo "Warning: git identity is still incomplete. Commits will fail until it is filled in." >&2
+    fi
+}
+
+# Symlink individual files
+symlink_files() {
+    local pairs=(
+        "$DOTFILES_PATH/config/starship.toml:$HOME/.config/starship.toml"
+        "$DOTFILES_PATH/config/git/ssh-sign:$HOME/.local/bin/git-ssh-sign"
+    )
+    if [ "$os" = "omarchy" ]; then
+        # bash is Omarchy's shell; this .bashrc carries Omarchy's preamble
+        # (aliases, functions, starship, mise activation) plus personal additions
+        pairs+=("$DOTFILES_PATH/config/bash/.bashrc:$HOME/.bashrc")
+    else
+        pairs+=(
+            "$DOTFILES_PATH/config/zsh/.zshrc:$HOME/.zshrc"
+            "$DOTFILES_PATH/config/zsh/.aliases:$HOME/.aliases"
+        )
+    fi
+
+    local pair source target
+    for pair in "${pairs[@]}"; do
+        source=$(parse_pair "$pair" "source")
+        target=$(parse_pair "$pair" "target")
+        create_symlink "$target" "$source"
+    done
+}
+
+# Copy files that should only be created if they don't exist
+copy_files_if_missing() {
+    local pairs=(
+        "$DOTFILES_PATH/config/git/.gitconfig.local.example:$HOME/.gitconfig.local"
+    )
+
+    local pair source target
+    for pair in "${pairs[@]}"; do
+        source=$(parse_pair "$pair" "source")
+        target=$(parse_pair "$pair" "target")
+        if [ ! -f "$target" ]; then
+            cp "$source" "$target"
+            echo "Copied $(basename "$source") to $target"
+        fi
+    done
 }
 
 # Install the Fira Code Nerd Font if not already present
@@ -139,7 +204,7 @@ install_nerd_font() {
     fi
 }
 
-# Install packages
+# Install packages for non-Omarchy systems
 install_packages() {
     local os="$1"
     echo "Installing packages for $os..."
@@ -184,13 +249,13 @@ install_packages() {
             ;;
     esac
 
-    # Install Starship on all platforms
+    # Install Starship on all non-Omarchy platforms (Omarchy ships it)
     if ! command -v starship >/dev/null 2>&1; then
         echo "Installing Starship..."
         /bin/sh -c "$(curl -fsSL https://starship.rs/install.sh)" -- --yes
     fi
 
-    # Set zsh as the login shell for the current user
+    # Set zsh as the login shell for the current user (Omarchy stays on bash)
     if [ "$SHELL" != "/bin/zsh" ]; then
         echo "Setting zsh as the default shell..."
         sudo chsh -s /bin/zsh "$USER"
@@ -229,6 +294,45 @@ install_opencode() {
     fi
 }
 
+# Install software the Omarchy way, through the omarchy CLI, so packages,
+# fonts, tools, and agents are tracked and kept current by `omarchy update`.
+install_omarchy() {
+    echo "Setting up Omarchy..."
+
+    # Ghostty as the default terminal. A default config is only copied when
+    # ~/.config/ghostty doesn't exist yet, and the symlinks below replace it
+    # with this repo's config, which imports Omarchy's generated theme colors.
+    omarchy install terminal ghostty
+
+    # neovim first: `omarchy default editor` does not return if nvim is missing.
+    omarchy pkg add neovim github-cli jq ripgrep fd wl-clipboard ttf-firacode-nerd
+
+    omarchy default editor nvim
+
+    # --select sets the default and returns. Without it, OpenCode launches and bootstrap stops.
+    # A symlink here would make the commands below write into this repo.
+    if [ -L "$HOME/.config/opencode" ]; then
+        rm "$HOME/.config/opencode"
+    fi
+    omarchy install ai cli opencode
+    omarchy default agent --select opencode
+
+    # FiraCode Nerd Font as the system monospace font
+    omarchy font set "FiraCode Nerd Font"
+
+    # Node.js and PHP through mise, Omarchy's tool manager. `omarchy update`
+    # keeps mise tools current, and mise reads .nvmrc files natively, so no NVM.
+    if [ -z "$(mise current node 2>/dev/null)" ]; then
+        omarchy install dev-env node
+    fi
+    if [ -z "$(mise current php 2>/dev/null)" ]; then
+        omarchy install dev-env php
+    fi
+
+    # Global npm packages: MCP servers for OpenCode
+    mise x -- npm install -g chrome-devtools-mcp @playwright/mcp
+}
+
 # Allow the OpenCode mobile app to pair over the network
 allow_opencode_port() {
     if command -v ufw >/dev/null 2>&1; then
@@ -240,8 +344,26 @@ allow_opencode_port() {
 }
 
 # Main setup
-os=$(detect_os)
-install_packages "$os"
-install_node
-install_opencode
-allow_opencode_port
+# ~/.agents is this repo, so Omarchy's agent setup does not replace it.
+create_symlink "$HOME/.agents" "$DOTFILES_PATH/.agents"
+if [ "$os" = "omarchy" ] && command -v omarchy-agent-skills-link >/dev/null 2>&1; then
+    omarchy-agent-skills-link
+fi
+
+if [ "$os" = "omarchy" ]; then
+    install_omarchy
+    ensure_git_identity
+    link_config_dirs
+    symlink_files
+    copy_files_if_missing
+    allow_opencode_port
+else
+    link_config_dirs
+    symlink_files
+    install_packages "$os"
+    ensure_git_identity
+    copy_files_if_missing
+    install_node
+    install_opencode
+    allow_opencode_port
+fi
